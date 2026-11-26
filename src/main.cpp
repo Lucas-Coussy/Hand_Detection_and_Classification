@@ -1,0 +1,56 @@
+#include "lib/hand_keypoint_detection.h"
+#include "lib/hand_sign_classification.h"
+#include <string>
+
+using namespace cv;
+using namespace std;
+
+const Scalar lineColors[4] = {Scalar(0, 255, 255), Scalar(255, 255, 0)};
+
+int main() {
+    hand_keypoint_detection tracker("model/hand_detector.onnx", "model/hand_landmark_detector.onnx");
+    hand_sign_classification hsc;
+
+    VideoCapture cap(0);
+    if (!cap.isOpened()) { cerr << "Could not open the camera device" << endl; return -1; }
+    cap.set(CAP_PROP_FRAME_WIDTH, 640);
+    cap.set(CAP_PROP_FRAME_HEIGHT, 480);
+    cap.set(CAP_PROP_BUFFERSIZE, 1);
+
+    string shown;          // last accepted sign
+    int showFrames = 0;    // how much longer to keep it on screen
+
+    Mat frame;
+    while (cap.read(frame)) {
+        int64 t0 = getTickCount();
+        flip(frame, frame, 1);
+        vector<Hand> hands = tracker.process(frame);
+        for (size_t i = 0; i < hands.size(); i++) {
+                for (const auto& pr : POSE_PAIRS)
+                    line(frame, hands[i].pts[pr[0]], hands[i].pts[pr[1]], lineColors[i], 2);
+                for (const auto& p : hands[i].pts)
+                    circle(frame, p, 4, Scalar(0, 0, 255), -1);
+            }
+
+        // float sim = 0.f;
+        std::string real_sign = "no sign";
+        if (!hands.empty()) {
+            real_sign = hsc.get_hand_sign(hands[0], 1.0);
+            // Hand_metric hm_1 = hsc.get_hand_metric(hands[0]);
+            // Hand_metric hm_2 = hsc.get_hand_metric(hands[1]);
+            // sim = hsc.similarity(hm_1,hm_2, 1);
+        }
+
+        double fps = getTickFrequency() / (getTickCount() - t0);
+        putText(frame, format("%.1f fps  hands: %d", fps, (int)hands.size()),
+                Point(10, 30), FONT_HERSHEY_SIMPLEX, 0.7, Scalar(0, 255, 0), 2);
+        // putText(frame, format("%.4f similarity  hands: %d", sim, (int)hands.size()),
+        //         Point(400, 30), FONT_HERSHEY_SIMPLEX, 0.7, Scalar(0, 255, 0), 2);
+        putText(frame, real_sign, Point(10, 60), FONT_HERSHEY_SIMPLEX, 0.9, Scalar(0, 255, 0), 2);
+
+
+        imshow("Hand", frame);
+        if (waitKey(1) == 27) break;
+
+        }
+    }
