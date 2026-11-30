@@ -22,7 +22,7 @@ struct Hand_metric {
     // 12 : distance middle tips ring tips
     // 13 : distance middle tips pinky tips
     // 14 : distance ring tips pinky tips
-    // 15 : distance 
+    // 15 : distance wriste root middle
 };
 
 
