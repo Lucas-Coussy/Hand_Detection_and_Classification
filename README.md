@@ -23,10 +23,6 @@ files are already present.
 
 # collector.cpp
 
-Collector is in charge of building a dataset of ground truth hand signs using as variables 16 hand keypoints distances. Using distances instead of keypoints absolute position allows to make it invariant to rotation of the hand.
-
-# collector.cpp
-
 Collector builds a labeled dataset of hand signs from the webcam. It guides the user through a fixed session and records one CSV line per sample.
 
 ## Hand structure
