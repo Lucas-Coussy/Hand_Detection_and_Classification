@@ -95,6 +95,11 @@ bool hand_keypoint_detection::detectLandmarks(const Mat& frame, const Rect& roi,
     vector<Mat> outs;
     netLm_.forward(outs, outLm_);
 
+    // the landmark model's outputs are [landmarks, conf, handedness, world_landmarks]
+    if (outs.size() < 2 || outs[1].total() != 1) return false;
+    float conf = outs[0].ptr<float>()[0];
+    if (conf < CONF_THR) return false;
+
     const Mat* lm = nullptr;
     double best = -1;
     for (const Mat& o : outs) {
@@ -116,11 +121,56 @@ bool hand_keypoint_detection::detectLandmarks(const Mat& frame, const Rect& roi,
     return true;
 }
 
+// const float hand_keypoint_detection::CONF_THR = 0.8f;
+
+static Rect roiFromLandmarks(const Hand& h, float scale) {
+    Point2f wrist  = h.pts[0];
+    Point2f middle = h.pts[9];
+    float palm = (float)norm(middle - wrist);
+    float s = palm * scale;
+    return Rect(int(middle.x - s / 2), int(middle.y - s / 2), int(s), int(s));
+}
+
+// intersection over the smaller box, not IoU (see note below)
+static float overlap(const Rect& a, const Rect& b) {
+    float inter = (float)(a & b).area();
+    return inter / (min(a.area(), b.area()) + 1e-6f);
+}
+
 vector<Hand> hand_keypoint_detection::process(const Mat& frame) {
+    int64 now = getTickCount();
+    float dt = lastTick_ ? float(now - lastTick_) / getTickFrequency() : 1.f / 30;
+    lastTick_ = now;
+
+    vector<Rect> rois = tracked_;
+    vector<HandFilter> filters = filters_;
+
+    // only run the palm detector if we track fewer hands than allowed
+    if ((int)rois.size() < MAX_HANDS) {
+        for (const Rect& r : detectHands(frame)) {
+            bool known = false;
+            for (const Rect& t : rois) if (overlap(r, t) > 0.5f) { known = true; break; }
+            if (!known && (int)rois.size() < MAX_HANDS) {
+                rois.push_back(r);
+                filters.emplace_back();       // fresh filter for a new hand
+            }
+        }
+    }
+
     vector<Hand> hands;
-    for (const Rect& roi : detectHands(frame)) {
+    tracked_.clear();
+    filters_.clear();
+    for (size_t i = 0; i < rois.size(); i++) {
         Hand h;
-        if (detectLandmarks(frame, roi, h)) hands.push_back(h);
+        if (rois[i].width < 16 || !detectLandmarks(frame, rois[i], h)) continue;  // hand lost: drop it
+
+        for (int j = 0; j < 21; j++) {
+            h.pts[j].x = filters[i].x[j](h.pts[j].x, dt);
+            h.pts[j].y = filters[i].y[j](h.pts[j].y, dt);
+        }
+        hands.push_back(h);
+        tracked_.push_back(roiFromLandmarks(h, ROI_SCALE));
+        filters_.push_back(filters[i]);
     }
     return hands;
 }
