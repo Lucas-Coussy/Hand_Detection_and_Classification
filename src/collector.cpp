@@ -12,10 +12,10 @@ using namespace std;
 using Clock = chrono::steady_clock;
 
 // ---- config -----------------------------------------------------------
-const vector<string> LABELS = {"fist", "flat_hand", "v_sign"};  // order of the session
-const int    SHOTS_PER_LABEL = 3;   // photos taken for each sign
-const double PREP_S          = 4.0;  // countdown before the first photo of a sign
-const double SHOT_DELAY_S    = 1.0;  // countdown between photos of the same sign
+const vector<string> LABELS = {"fist", "flat_hand", "v_sign", "thumbs up", "index up", "domain expansion"};  // order of the session
+const int    SHOTS_PER_LABEL = 5;    // photos taken for each sign
+const double PREP_S          = 5.0;  // countdown before the first photo of a sign
+const double SHOT_DELAY_S    = 3.0;  // countdown between photos of the same sign
 const double FLASH_S         = 0.15; // visual feedback when a photo is taken
 // ------------------------------------------------------------------------
 

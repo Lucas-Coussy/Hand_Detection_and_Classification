@@ -96,9 +96,9 @@ bool hand_keypoint_detection::detectLandmarks(const Mat& frame, const Rect& roi,
     netLm_.forward(outs, outLm_);
 
     // the landmark model's outputs are [landmarks, conf, handedness, world_landmarks]
-    if (outs.size() < 2 || outs[1].total() != 1) return false;
+    if (outs.size() < 2 || outs[0].total() != 1) return false;
     float conf = outs[0].ptr<float>()[0];
-    if (conf < CONF_THR) return false;
+    if (conf < SCORE_THR) return false;
 
     const Mat* lm = nullptr;
     double best = -1;
@@ -137,40 +137,55 @@ static float overlap(const Rect& a, const Rect& b) {
     return inter / (min(a.area(), b.area()) + 1e-6f);
 }
 
+void hand_keypoint_detection::smooth(vector<Hand>& hands, float dt) {
+    vector<bool> used(tracks_.size(), false);
+
+    for (Hand& h : hands) {
+        // Match to the nearest unused track by wrist position.
+        int best = -1;
+        float bestD = float(h.roi.width);          // max match distance ~ one hand size
+        for (size_t t = 0; t < tracks_.size(); t++) {
+            if (used[t]) continue;
+            float d = float(norm(h.pts[0] - tracks_[t].wrist));
+            if (d < bestD) { bestD = d; best = int(t); }
+        }
+        if (best < 0) {                            // new hand
+            Track tr;
+            for (auto& f : tr.f) { f.minCutoff = minCutoff; f.beta = beta; }
+            tracks_.push_back(tr);
+            used.push_back(true);
+            best = int(tracks_.size()) - 1;
+        }
+        used[best] = true;
+
+        Track& tr = tracks_[best];
+        tr.missed = 0;
+        for (int i = 0; i < 21; i++) {
+            h.pts[i].x = tr.f[2 * i](h.pts[i].x, dt);
+            h.pts[i].y = tr.f[2 * i + 1](h.pts[i].y, dt);
+        }
+        tr.wrist = h.pts[0];
+    }
+
+    // Age out tracks that weren't matched this frame.
+    for (size_t t = tracks_.size(); t-- > 0; ) {
+        if (t < used.size() && used[t]) continue;
+        if (++tracks_[t].missed > MAX_MISSED) tracks_.erase(tracks_.begin() + t);
+    }
+}
+
 vector<Hand> hand_keypoint_detection::process(const Mat& frame) {
-    int64 now = getTickCount();
-    float dt = lastTick_ ? float(now - lastTick_) / getTickFrequency() : 1.f / 30;
-    lastTick_ = now;
-
-    vector<Rect> rois = tracked_;
-    vector<HandFilter> filters = filters_;
-
-    // only run the palm detector if we track fewer hands than allowed
-    if ((int)rois.size() < MAX_HANDS) {
-        for (const Rect& r : detectHands(frame)) {
-            bool known = false;
-            for (const Rect& t : rois) if (overlap(r, t) > 0.5f) { known = true; break; }
-            if (!known && (int)rois.size() < MAX_HANDS) {
-                rois.push_back(r);
-                filters.emplace_back();       // fresh filter for a new hand
-            }
-        }
-    }
-
     vector<Hand> hands;
-    tracked_.clear();
-    filters_.clear();
-    for (size_t i = 0; i < rois.size(); i++) {
+    for (const Rect& roi : detectHands(frame)) {
         Hand h;
-        if (rois[i].width < 16 || !detectLandmarks(frame, rois[i], h)) continue;  // hand lost: drop it
-
-        for (int j = 0; j < 21; j++) {
-            h.pts[j].x = filters[i].x[j](h.pts[j].x, dt);
-            h.pts[j].y = filters[i].y[j](h.pts[j].y, dt);
-        }
-        hands.push_back(h);
-        tracked_.push_back(roiFromLandmarks(h, ROI_SCALE));
-        filters_.push_back(filters[i]);
+        if (detectLandmarks(frame, roi, h)) hands.push_back(h);
     }
+
+    auto now = chrono::steady_clock::now();
+    float dt = haveT_ ? chrono::duration<float>(now - lastT_).count() : 1.f / 30.f;
+    dt = std::clamp(dt, 1e-3f, 0.5f);
+    lastT_ = now; haveT_ = true;
+
+    smooth(hands, dt);
     return hands;
 }

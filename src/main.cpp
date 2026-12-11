@@ -9,6 +9,7 @@ const Scalar lineColors[4] = {Scalar(0, 255, 255), Scalar(255, 255, 0)};
 
 int main() {
     hand_keypoint_detection tracker("model/hand_detector.onnx", "model/hand_landmark_detector.onnx");
+    // hand_keypoint_detection tracker("model/hand_detector.onnx", "model/handpose_estimation_mediapipe_2023feb.onnx");
     hand_sign_classification hsc;
 
     VideoCapture cap(0);
@@ -20,6 +21,13 @@ int main() {
     string shown;          // last accepted sign
     int showFrames = 0;    // how much longer to keep it on screen
 
+    // Get frame width and height
+    int frame_width = static_cast<int>(cap.get(cv::CAP_PROP_FRAME_WIDTH));
+    int frame_height = static_cast<int>(cap.get(cv::CAP_PROP_FRAME_HEIGHT));
+ 
+    // Define the codec and create VideoWriter object
+    VideoWriter out("data/output.avi", VideoWriter::fourcc('M','J','P','G'),
+                30.0, Size(frame_width, frame_height));
     Mat frame;
     while (cap.read(frame)) {
         int64 t0 = getTickCount();
@@ -47,10 +55,13 @@ int main() {
         // putText(frame, format("%.4f similarity  hands: %d", sim, (int)hands.size()),
         //         Point(400, 30), FONT_HERSHEY_SIMPLEX, 0.7, Scalar(0, 255, 0), 2);
         putText(frame, real_sign, Point(10, 60), FONT_HERSHEY_SIMPLEX, 0.9, Scalar(0, 255, 0), 2);
-
+        
+        out.write(frame);
 
         imshow("Hand", frame);
         if (waitKey(1) == 27) break;
 
         }
+
+        out.release();
     }
