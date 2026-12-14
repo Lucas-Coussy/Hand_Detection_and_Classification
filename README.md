@@ -5,6 +5,9 @@ This project is a dependancy of another projet (link to add), that's in charge o
 
 This project contain a Dockerfile that allow to run it inside a Docker image.
 
+<p align="center">
+  <img src="docs/visuals/output.gif" alt="HDC_Visuals" width="50%"/>
+</p>
 
 # Downloading the models weights
 
