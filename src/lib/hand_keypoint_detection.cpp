@@ -118,6 +118,7 @@ bool hand_keypoint_detection::detectLandmarks(const Mat& frame, const Rect& roi,
         out.pts[i].y = roi.y + d[3*i + 1] * k * roi.width / IN_LM;
     }
     out.roi = roi;
+    out.score = conf;
     return true;
 }
 
