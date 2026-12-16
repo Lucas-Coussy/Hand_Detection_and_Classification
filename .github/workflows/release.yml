@@ -1,0 +1,105 @@
+name: release
+
+# Builds the self-contained C++ library (OpenCV merged in) and publishes it as a GitHub Release.
+# Runs only on a push to main. The tag is v<project version of CMakeLists.txt>: if that release
+# already exists the run builds and checks everything but publishes nothing (bump the version
+# in CMakeLists.txt to publish a new release).
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+env:
+  OPENCV_VERSION: "5.0.0"
+  OPENCV_PREFIX: ${{ github.workspace }}/opencv-install
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build zlib1g-dev
+
+      # OpenCV takes a long time to build: cached on its version and build options.
+      - name: Cache OpenCV
+        id: opencv-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.OPENCV_PREFIX }}
+          key: opencv-${{ env.OPENCV_VERSION }}-static-core-imgproc-dnn-ubuntu24.04-v1
+
+      - name: Build OpenCV
+        if: steps.opencv-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p /tmp/opencv
+          curl -fsSL "https://github.com/opencv/opencv/archive/refs/tags/${OPENCV_VERSION}.tar.gz" \
+            | tar xz --strip-components=1 -C /tmp/opencv
+          cmake -S /tmp/opencv -B /tmp/opencv/build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX="$OPENCV_PREFIX" \
+            -DBUILD_LIST=core,imgproc,dnn \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DBUILD_TESTS=OFF -DBUILD_PERF_TESTS=OFF -DBUILD_EXAMPLES=OFF -DBUILD_opencv_apps=OFF
+          cmake --build /tmp/opencv/build --target install
+
+      - name: Version
+        id: version
+        run: |
+          v=$(sed -n 's/^project([^ ]* VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          test -n "$v"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "name=hand_detection-$v-linux-x86_64" >> "$GITHUB_OUTPUT"
+
+      - name: Build and install (self-contained)
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DHD_BUILD_APPS=OFF -DHD_BUNDLE_DEPS=ON -DCMAKE_PREFIX_PATH="$OPENCV_PREFIX"
+          cmake --build build
+          cmake --install build --prefix "dist/${{ steps.version.outputs.name }}"
+
+      # A consumer that only has the installed files must be able to compile and link.
+      - name: Check the release content links
+        run: |
+          d="dist/${{ steps.version.outputs.name }}"
+          cat > /tmp/check.cpp <<'CPP'
+          #include <api_classifier.h>
+          #include <hand_keypoint_detection.h>
+          #include <iostream>
+          int main(int argc, char** argv) {
+              Hand h;
+              for (int i = 0; i < 21; i++) h.pts[i] = cv::Point2f(10.f + 7 * i, 20.f + (i * i) % 23);
+              api_classifier c;
+              Hand_metric m = c.get_hand_metric(h);
+              c.add_sample("open", m);
+              float score = -1;
+              std::string label = c.classify(h, 1.0f, &score);
+              if (label != "open") { std::cerr << "classify gave " << label << "\n"; return 1; }
+              if (argc == 3) hand_keypoint_detection det(argv[1], argv[2]);   // pulls in OpenCV dnn
+              std::cout << "link check OK\n";
+              return 0;
+          }
+          CPP
+          flags=$(sed 's#^-L<dir of this lib> -lhand_detection##' "$d/lib/hand_detection_ldflags.txt")
+          g++ -std=c++17 /tmp/check.cpp -o /tmp/check -I"$d/include" -L"$d/lib" -lhand_detection $flags
+          /tmp/check
+
+      - name: Package
+        run: tar czf "${{ steps.version.outputs.name }}.tar.gz" -C dist "${{ steps.version.outputs.name }}"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v${{ steps.version.outputs.version }}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "::notice::Release $tag already exists, not publishing. Bump the version in CMakeLists.txt to publish a new one."
+            exit 0
+          fi
+          gh release create "$tag" "${{ steps.version.outputs.name }}.tar.gz" \
+            --target "$GITHUB_SHA" \
+            --title "hand_detection $tag" \
+            --notes "Self-contained C++ library (OpenCV ${OPENCV_VERSION} static, core/imgproc/dnn merged into lib/libhand_detection.a), headers and OpenCV headers in include/. Link flags: lib/hand_detection_ldflags.txt. Built on ubuntu-24.04 x86_64. See src/api/README.md."
