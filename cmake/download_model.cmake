@@ -1,6 +1,24 @@
+# Downloads the ONNX models. Usable in two ways:
+#
+#   * included by the main CMakeLists.txt (configure time);
+#   * standalone, e.g. from an application on first launch:
+#       cmake -DMODEL_DIR=/path/to/models -P download_model.cmake
+#
+# MODEL_DIR: output directory (variable, or environment variable, default:
+# <repo>/model). Files already present are not downloaded again.
+# HF_TOKEN (environment) is sent as a bearer token if set.
+
+if(NOT DEFINED MODEL_DIR)
+  if(DEFINED ENV{MODEL_DIR} AND NOT "$ENV{MODEL_DIR}" STREQUAL "")
+    set(MODEL_DIR "$ENV{MODEL_DIR}")
+  else()
+    set(MODEL_DIR "${CMAKE_CURRENT_LIST_DIR}/../model")
+  endif()
+endif()
+get_filename_component(MODEL_DIR "${MODEL_DIR}" ABSOLUTE)
+
 set(MODEL_BASE_URL
     "https://huggingface.co/Lambda-ck/Hand_Detection_and_Classification_model/resolve/main/model")
-set(MODEL_DIR "${CMAKE_CURRENT_LIST_DIR}/../model")
 
 set(MODEL_FILES
     hand_detector.onnx
