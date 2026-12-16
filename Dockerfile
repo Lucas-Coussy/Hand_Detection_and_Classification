@@ -1,4 +1,4 @@
-FROM ubuntu:24.04
+FROM ubuntu:24.04 AS base
 
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -41,7 +41,27 @@ RUN mkdir -p /tmp/opencv \
 # --no-install-recommends: It skips optional “recommended” packages
 
 
+# OpenCV is found through CMAKE_PREFIX_PATH (no hard-coded path in CMakeLists.txt)
+ENV CMAKE_PREFIX_PATH=/opt/opencv
 
+# ---------------------------------------------------------------------------
+# Library only (no highgui / camera / models needed):
+#   docker build --target lib -t hand-detection-lib .
+# Installs in /opt/hand_detection: include/ (C++ headers + OpenCV headers) and lib/libhand_detection.a
+# (self-contained: OpenCV is merged in, see HD_BUNDLE_DEPS)
+# ---------------------------------------------------------------------------
+FROM base AS lib
+WORKDIR /app
+COPY . .
+RUN cmake -S . -B build-lib -G Ninja -DCMAKE_BUILD_TYPE=Release \
+        -DHD_BUILD_APPS=OFF -DHD_BUNDLE_DEPS=ON \
+    && cmake --build build-lib \
+    && cmake --install build-lib --prefix /opt/hand_detection
+
+# ---------------------------------------------------------------------------
+# Default target (unchanged behaviour): main + collector
+# ---------------------------------------------------------------------------
+FROM base AS app
 WORKDIR /app
 
 COPY . .
