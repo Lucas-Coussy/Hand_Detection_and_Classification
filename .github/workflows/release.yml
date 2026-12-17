@@ -30,7 +30,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ env.OPENCV_PREFIX }}
-          key: opencv-${{ env.OPENCV_VERSION }}-static-core-imgproc-dnn-ubuntu24.04-v1
+          key: opencv-${{ env.OPENCV_VERSION }}-static-core-imgproc-imgcodecs-dnn-ubuntu24.04-v2
 
       - name: Build OpenCV
         if: steps.opencv-cache.outputs.cache-hit != 'true'
@@ -41,9 +41,10 @@ jobs:
           cmake -S /tmp/opencv -B /tmp/opencv/build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_INSTALL_PREFIX="$OPENCV_PREFIX" \
-            -DBUILD_LIST=core,imgproc,dnn \
+            -DBUILD_LIST=core,imgproc,imgcodecs,dnn \
             -DBUILD_SHARED_LIBS=OFF \
             -DBUILD_TESTS=OFF -DBUILD_PERF_TESTS=OFF -DBUILD_EXAMPLES=OFF -DBUILD_opencv_apps=OFF
+          # imgcodecs: without it OpenCVModules.cmake references 3rdparty libs (libtiff) that are not installed
           cmake --build /tmp/opencv/build --target install
 
       - name: Version
