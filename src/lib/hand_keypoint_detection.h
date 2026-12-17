@@ -10,6 +10,7 @@
 struct Hand {
     std::array<cv::Point2f, 21> pts;   // frame coordinates (smoothed)
     cv::Rect roi;
+    float score = 0.f;                 // landmark-model confidence (set by the lib)
 };
 
 inline constexpr int POSE_PAIRS[20][2] = {

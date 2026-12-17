@@ -172,3 +172,11 @@ The threshold is the maximum score accepted for a match. In `main.cpp` it is set
 
 - Only the first hand (`hands[0]`) is classified and handsign using two hand isn't managed for the moment.
 - The CSV file is **re-read and parsed on every frame**. It is fine for a small dataset, but it should be loaded once at startup if the dataset grows.
+
+# Library usage
+
+The detector and classifier can also be built as a static C++ library (`libhand_detection.a`) with
+no camera or window dependency, and a self-contained release archive (OpenCV included) can be
+produced for projects that wrap it (e.g. in C for cgo).
+
+Build, install, release archive and C++ API: see [src/api/README.md](src/api/README.md).
