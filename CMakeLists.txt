@@ -1,11 +1,11 @@
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.21)
 project(hand_detection_and_classification VERSION 1.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 option(HD_BUILD_APPS   "Build the main/collector executables (need highgui + a camera)" ON)
-option(HD_BUNDLE_DEPS  "Install ONE self-contained libhand_detection.a (OpenCV merged in) + OpenCV headers" OFF)
+option(HD_BUNDLE_DEPS  "Install ONE self-contained libhand_detection.a (OpenCV, dlib merged in) + their headers" OFF)
 
 include(GNUInstallDirs)
 
@@ -17,10 +17,24 @@ if(HD_BUILD_APPS)
 endif()
 find_package(OpenCV REQUIRED COMPONENTS ${_hd_cv_components})
 
+# dlib via tarball (no git needed); get_data.h exposes dlib::matrix
+include(FetchContent)
+FetchContent_Declare(dlib
+    URL https://github.com/davisking/dlib/archive/refs/tags/v19.24.6.tar.gz)
+set(DLIB_NO_GUI_SUPPORT ON CACHE BOOL "" FORCE)
+set(DLIB_USE_CUDA OFF CACHE BOOL "" FORCE)
+# only dlib::matrix is used: don't drag image codecs / sqlite / BLAS into the link line
+foreach(_o DLIB_PNG_SUPPORT DLIB_JPEG_SUPPORT DLIB_GIF_SUPPORT DLIB_WEBP_SUPPORT DLIB_JXL_SUPPORT
+           DLIB_LINK_WITH_SQLITE3 DLIB_USE_BLAS DLIB_USE_LAPACK DLIB_USE_FFMPEG)
+  set(${_o} OFF CACHE BOOL "" FORCE)
+endforeach()
+FetchContent_MakeAvailable(dlib)
+
 # ---- library (C++ API) ---------------------------------------------------------
 add_library(hand_detection STATIC
     src/lib/hand_keypoint_detection.cpp
     src/lib/hand_sign_classification.cpp
+    src/lib/get_data.cpp
     src/api/api_classifier.cpp)
 add_library(hand_detection::hand_detection ALIAS hand_detection)   # for FetchContent / add_subdirectory
 set_target_properties(hand_detection PROPERTIES POSITION_INDEPENDENT_CODE ON)
@@ -28,7 +42,9 @@ target_include_directories(hand_detection PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/lib>
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/api>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
-target_link_libraries(hand_detection PRIVATE opencv_core opencv_imgproc opencv_dnn)
+target_compile_options(hand_detection PRIVATE -ffunction-sections -fdata-sections)
+# PUBLIC dlib: get_data.h (included by hand_sign_classification.h) exposes dlib types
+target_link_libraries(hand_detection PUBLIC dlib::dlib PRIVATE opencv_core opencv_imgproc opencv_dnn)
 
 # ---- applications (unchanged behaviour: they read the webcam themselves) ----------
 if(HD_BUILD_APPS)
@@ -45,6 +61,7 @@ endif()
 # ---- install -----------------------------------------------------------------
 install(FILES src/lib/hand_keypoint_detection.h
               src/lib/hand_sign_classification.h
+              src/lib/get_data.h
               src/api/api_classifier.h
         DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 install(FILES cmake/download_model.cmake DESTINATION ${CMAKE_INSTALL_DATADIR}/hand_detection)
@@ -79,12 +96,15 @@ else()
   foreach(inc IN LISTS OpenCV_INCLUDE_DIRS)
     install(DIRECTORY "${inc}/" DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
   endforeach()
+  # dlib headers (get_data.h exposes dlib::matrix); dlib's own static lib is merged below
+  install(DIRECTORY "${dlib_SOURCE_DIR}/dlib" DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+          FILES_MATCHING PATTERN "*.h")
 
   install(CODE "
     set(_dest \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}\")
     file(MAKE_DIRECTORY \"\${_dest}\")
     set(_mri \"\${_dest}/hand_detection.mri\")
-    file(WRITE \"\${_mri}\" \"CREATE \${_dest}/libhand_detection.a\\nADDLIB $<TARGET_FILE:hand_detection>\\n\")
+    file(WRITE \"\${_mri}\" \"CREATE \${_dest}/libhand_detection.a\\nADDLIB $<TARGET_FILE:hand_detection>\\nADDLIB $<TARGET_FILE:dlib>\\n\")
     foreach(a ${_hd_archives_str})
       file(APPEND \"\${_mri}\" \"ADDLIB \${a}\\n\")
     endforeach()

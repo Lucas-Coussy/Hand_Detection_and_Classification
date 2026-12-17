@@ -1,5 +1,6 @@
 #include "hand_keypoint_detection.h"
 #include "hand_sign_classification.h"
+#include "get_data.h"
 #include <string>
 #include <fstream>
 #include <cmath>
@@ -20,6 +21,13 @@ Hand_metric hand_sign_classification::get_hand_metric(Hand& hand) {
     return hm;
 }
 
+Hand_metric hand_sign_classification::toMetric(const Sample& s) {
+    Hand_metric m;
+    for (int i = 0; i < 15; i++) m.distance[i] = (float)s(i);
+    m.distance[15] = 1.0f;
+    return m;
+}
+
 float hand_sign_classification::similarity(Hand_metric& vect_1, Hand_metric& vect_2, float threshold) {
     float dist = 0;
     for (size_t i = 0; i < vect_1.distance.size() - 1; i++) {
@@ -28,40 +36,20 @@ float hand_sign_classification::similarity(Hand_metric& vect_1, Hand_metric& vec
     return dist;
 }
 
-std::string hand_sign_classification::get_hand_sign(Hand& hand, float threshold) {
-    std::ifstream file("data/signs.csv");
-    if (!file.is_open()) {
-        std::cerr << "Failed to open data/signs.csv" << std::endl;
-        return "error";
-    }
-
+std::string hand_sign_classification::get_hand_sign(Hand& hand, float threshold, Data& data) {
     Hand_metric current = get_hand_metric(hand);
 
     float best_score = std::numeric_limits<float>::max();
     std::string best_label = "unknown";
 
     std::string line;
-    while (std::getline(file, line)) {
-        if (line.empty()) continue;
+    for (int i = 0; i < data.y.size(); i++) {
+        Hand_metric hand_ref = toMetric(data.X[i]);
 
-        std::vector<std::string> row;
-        std::stringstream ss(line);
-        std::string cell;
-        while (std::getline(ss, cell, ',')) row.push_back(cell);
-
-        if (row.size() != 17) continue;   // label + 16 values (also skips a malformed row)
-
-        Hand_metric ref;
-        try {
-            for (int i = 0; i < 16; i++) ref.distance[i] = std::stof(row[i + 1]);
-        } catch (const std::exception&) {
-            continue;                      // header row or bad number
-        }
-
-        float score = similarity(current, ref, threshold);
+        float score = similarity(current, hand_ref, threshold);
         if (score < best_score) {
             best_score = score;
-            best_label = row[0];
+            best_label = data.y[i];
         }
 
     }

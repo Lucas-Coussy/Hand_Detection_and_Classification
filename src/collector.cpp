@@ -12,7 +12,10 @@ using namespace std;
 using Clock = chrono::steady_clock;
 
 // ---- config -----------------------------------------------------------
-const vector<string> LABELS = {"fist", "flat_hand", "v_sign", "thumbs up", "index up"};  // order of the session
+// const vector<string> LABELS = {"fist", "flat_hand", "v_sign", "thumbs up", "index up"};  // order of the session
+const vector<string> LABELS = {"index up", "major up", "thumb up", "pinky up", "fist", "flat hand", "flick major", "flick index",
+     "kon", "korean heart", "domain expension", "perfect", "phone", "v_sign",};  // order of the session
+
 const int    SHOTS_PER_LABEL = 5;    // photos taken for each sign
 const double PREP_S          = 8.0;  // countdown before the first photo of a sign
 const double SHOT_DELAY_S    = 8.0;  // countdown between photos of the same sign

@@ -9,7 +9,8 @@
 | Header | Content |
 |---|---|
 | `hand_keypoint_detection.h` | `hand_keypoint_detection(detectorOnnx, landmarkOnnx)`, `process(const cv::Mat&)` -> `std::vector<Hand>` (up to 2 smoothed hands, 21 points, ROI, `score`), `resetTracking()`, `minCutoff` / `beta` |
-| `hand_sign_classification.h` | `Hand_metric` (16 normalised distances), `get_hand_metric`, `similarity`, `get_hand_sign` (reads `data/signs.csv`) |
+| `hand_sign_classification.h` | `Hand_metric` (16 normalised distances), `get_hand_metric`, `similarity`, `get_hand_sign(hand, threshold, Data&)` (rows come from `get_data.h`) |
+| `get_data.h` | `get_data::readCSV(path)` -> `Data` (labels + `dlib::matrix` samples). Exposes dlib types, so dlib's headers are needed to include it |
 | `api_classifier.h` | Same scoring as `get_hand_sign`, on samples kept in memory: `load_csv(path)`, `save_csv(path)`, `add_sample(label, metric)`, `clear()`, `samples()`, `classify(hand, threshold, &score)` |
 
 Model paths (`hand_detector.onnx`, `hand_landmark_detector.onnx`) are given to the constructor.
@@ -18,11 +19,11 @@ One object = one thread at a time; independent objects can run in parallel.
 ## Build
 
 ```bash
-# library only: no highgui/GTK/Qt, only OpenCV core + imgproc + dnn
+# library only: no highgui/GTK/Qt, only OpenCV core + imgproc + dnn (dlib is fetched by CMake)
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DHD_BUILD_APPS=OFF \
       -DCMAKE_PREFIX_PATH=/opt/opencv        # or -DOpenCV_DIR=...
 cmake --build build
-cmake --install build --prefix /usr/local     # libhand_detection.a + the 3 headers
+cmake --install build --prefix /usr/local     # libhand_detection.a + the 4 headers
 ```
 
 From another CMake project (FetchContent or add_subdirectory), link `hand_detection::hand_detection`
@@ -37,8 +38,8 @@ With Docker: `docker build --target lib -t hand-detection-lib .` (the default ta
 OpenCV:
 
 ```
-include/                       the 3 headers + the OpenCV headers they need (opencv2/...)
-lib/libhand_detection.a        one archive: this library + OpenCV core/imgproc/dnn + their static deps
+include/                       the 4 headers + the OpenCV and dlib headers they need (opencv2/..., dlib/...)
+lib/libhand_detection.a        one archive: this library + OpenCV core/imgproc/dnn + dlib + their static deps
 lib/hand_detection_ldflags.txt the system libraries to add when linking (-lz -ldl -lm ... -Wl,--gc-sections)
 ```
 
