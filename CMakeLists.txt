@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(hand_detection_and_classification VERSION 1.0.0 LANGUAGES CXX)
+project(hand_detection_and_classification VERSION 1.0.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -35,7 +35,8 @@ add_library(hand_detection STATIC
     src/lib/hand_keypoint_detection.cpp
     src/lib/hand_sign_classification.cpp
     src/lib/get_data.cpp
-    src/api/api_classifier.cpp)
+    src/api/api_classifier.cpp
+    src/api/mlas_stub.cpp)
 add_library(hand_detection::hand_detection ALIAS hand_detection)   # for FetchContent / add_subdirectory
 set_target_properties(hand_detection PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(hand_detection PUBLIC
