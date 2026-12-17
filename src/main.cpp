@@ -1,5 +1,6 @@
 #include "lib/hand_keypoint_detection.h"
 #include "lib/hand_sign_classification.h"
+#include "lib/get_data.h"
 #include <string>
 
 using namespace cv;
@@ -11,6 +12,7 @@ int main() {
     hand_keypoint_detection tracker("model/hand_detector.onnx", "model/hand_landmark_detector.onnx");
     // hand_keypoint_detection tracker("model/hand_detector.onnx", "model/handpose_estimation_mediapipe_2023feb.onnx");
     hand_sign_classification hsc;
+    get_data gd;
 
     VideoCapture cap(0);
     if (!cap.isOpened()) { cerr << "Could not open the camera device" << endl; return -1; }
@@ -28,6 +30,9 @@ int main() {
     // Define the codec and create VideoWriter object
     VideoWriter out("data/output.avi", VideoWriter::fourcc('M','J','P','G'),
                 30.0, Size(frame_width, frame_height));
+
+    Data data = gd.readCSV("data/signs.csv");
+
     Mat frame;
     while (cap.read(frame)) {
         int64 t0 = getTickCount();
@@ -43,7 +48,7 @@ int main() {
         // float sim = 0.f;
         std::string real_sign = "no sign";
         if (!hands.empty()) {
-            real_sign = hsc.get_hand_sign(hands[0], 1.0);
+            real_sign = hsc.get_hand_sign(hands[0], 1.0, data);
             // Hand_metric hm_1 = hsc.get_hand_metric(hands[0]);
             // Hand_metric hm_2 = hsc.get_hand_metric(hands[1]);
             // sim = hsc.similarity(hm_1,hm_2, 1);

@@ -1,4 +1,5 @@
 #include "hand_keypoint_detection.h"
+#include "get_data.h"
 #include <iostream>
 #include <array>
 #include <string>
@@ -29,7 +30,8 @@ struct Hand_metric {
 class hand_sign_classification {
 public:
     Hand_metric get_hand_metric(Hand& hand);
+    Hand_metric toMetric(const Sample& s);
     float similarity(Hand_metric& vect_1, Hand_metric& vect_2, float threshold);
-    std::string get_hand_sign(Hand& hand, float threshold);
+    std::string get_hand_sign(Hand& hand, float threshold, Data& data);
 private:
 };
