@@ -1,59 +1,50 @@
 #include "hand_keypoint_detection.h"
+#include "hand_metric.h"
 #include "hand_sign_classification.h"
 #include "get_data.h"
 #include <string>
 #include <fstream>
 #include <cmath>
 
-Hand_metric hand_sign_classification::get_hand_metric(Hand& hand) {
-    static const int pairs[16][2] = {
-        {0,4},{0,8},{0,12},{0,16},{0,20},
-        {4,8},{4,12},{4,16},{4,20},
-        {8,12},{8,16},{8,20},
-        {12,16},{12,20},
-        {16,20},
-        {0,9} // normalization value
-    };
-    Hand_metric hm;
-    for (int i = 0; i < 16; i++) {
-        hm.distance[i] = (float)cv::norm(hand.pts[pairs[i][0]] - hand.pts[pairs[i][1]]);
-    }
-    return hm;
+using namespace std;
+
+Vec_space hand_sign_classification::get_vec_space(Hand& hand, Move m) {
+    Hand_metric hm = htm.get_hand_metric(hand);
+    Vec_space v;
+    for (int i = 0; i < N_DIST; i++) v.dist[i] = hm.distance[i] / hm.distance[15];
+    auto [dx, dy] = moveToVec(m);
+    v.dir = { (float)dx, (float)dy };
+    return v;
 }
 
-Hand_metric hand_sign_classification::toMetric(const Sample& s) {
-    Hand_metric m;
-    for (int i = 0; i < 15; i++) m.distance[i] = (float)s(i);
-    m.distance[15] = 1.0f;
-    return m;
+Vec_space hand_sign_classification::toVecSpace(const Sample& s) {   // from a CSV row
+    Vec_space v;
+    for (int i = 0; i < N_DIST; i++) v.dist[i] = (float)s(i) / (float)s(15);
+    v.dir = { (float)s(N_DIST), (float)s(N_DIST + 1) };
+    return v;
 }
 
-float hand_sign_classification::similarity(Hand_metric& vect_1, Hand_metric& vect_2, float threshold) {
-    float dist = 0;
-    for (size_t i = 0; i < vect_1.distance.size() - 1; i++) {
-        dist +=  ((vect_1.distance[i]/vect_1.distance[15]) - (vect_2.distance[i]/vect_2.distance[15]))*((vect_1.distance[i]/vect_1.distance[15]) - (vect_2.distance[i]/vect_2.distance[15]));
-    }
-    return dist;
+float hand_sign_classification::similarity(Vec_space& a, Vec_space& b, float w_dir) {
+    float d = 0.f;
+    for (int i = 0; i < N_DIST; i++) { float e = a.dist[i] - b.dist[i]; d += e * e; }
+    for (int i = 0; i < N_DIR;  i++) { float e = a.dir[i]  - b.dir[i];  d += w_dir * e * e; }
+    return d;
 }
 
-std::string hand_sign_classification::get_hand_sign(Hand& hand, float threshold, Data& data) {
-    Hand_metric current = get_hand_metric(hand);
+std::string hand_sign_classification::get_hand_sign(Hand& hand, Move m, float threshold, Data& data) {
+    Vec_space current = get_vec_space(hand, m);
 
     float best_score = std::numeric_limits<float>::max();
     std::string best_label = "unknown";
 
-    std::string line;
-    for (int i = 0; i < data.y.size(); i++) {
-        Hand_metric hand_ref = toMetric(data.X[i]);
-
-        float score = similarity(current, hand_ref, threshold);
+    for (size_t i = 0; i < data.y.size(); i++) {
+        Vec_space ref = toVecSpace(data.X[i]);
+        float score = similarity(current, ref, W_dir);
         if (score < best_score) {
             best_score = score;
             best_label = data.y[i];
         }
-
     }
-
     return (best_score < threshold) ? best_label : "unknown";
 }
 

@@ -1,37 +1,29 @@
 #include "hand_keypoint_detection.h"
+#include "hand_metric.h"
+#include "hand_motion.h"
 #include "get_data.h"
 #include <iostream>
 #include <array>
 #include <string>
 #include <vector>
 
-
-struct Hand_metric {
-    std::array<float, 16> distance;
-    // 0 : distance wrist thumb tips
-    // 1 : distance wrist index tips
-    // 2 : distance wrist middle tips
-    // 3 : distance wrist ring tips
-    // 4 : distance wrist pinky tips
-    // 5 : distance thumb tips index tips
-    // 6 : distance thumb tips middle tips
-    // 7 : distance thumb tips ring tips
-    // 8 : distance thumb tips pinky tips
-    // 9 : distance index tips middle tips
-    // 10 : distance index tips ring tips
-    // 11 : distance index tips pinky tips
-    // 12 : distance middle tips ring tips
-    // 13 : distance middle tips pinky tips
-    // 14 : distance ring tips pinky tips
-    // 15 : distance wriste root middle
+constexpr int N_DIST = 16;
+constexpr int N_DIR  = 2;
+constexpr int N_FEAT = N_DIST + N_DIR;   // 17, use this as `col` in get_data.cpp
+constexpr float W_dir = 6.0f;
+struct Vec_space {
+    std::array<float, N_DIST> dist;   // distances / palm length
+    std::array<float, N_DIR>  dir;    // (dx, dy) from moveToVec
 };
-
 
 class hand_sign_classification {
 public:
-    Hand_metric get_hand_metric(Hand& hand);
-    Hand_metric toMetric(const Sample& s);
-    float similarity(Hand_metric& vect_1, Hand_metric& vect_2, float threshold);
-    std::string get_hand_sign(Hand& hand, float threshold, Data& data);
+    Vec_space get_vec_space(Hand& hand, Move m);
+    Vec_space toVecSpace(const Sample& s);
+
+    float similarity(Vec_space& vect_1, Vec_space& vect_2, float w_dir);
+    std::string get_hand_sign(Hand& hand, Move m, float threshold, Data& data);
 private:
+    hand_to_metric htm;
+
 };

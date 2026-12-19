@@ -7,7 +7,7 @@
 #include <string>
 
 using namespace std;
-const int col = 16;
+const int col = 18;
 
 int get_data::getRow(const std::string& filename) {
     ifstream myFile(filename);

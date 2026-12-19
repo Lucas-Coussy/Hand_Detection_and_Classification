@@ -18,6 +18,8 @@ FetchContent_MakeAvailable(dlib)
 # Shared code, built once
 add_library(handsign_core STATIC
     src/lib/hand_keypoint_detection.cpp
+    src/lib/hand_motion.cpp
+    src/lib/hand_metric.cpp
     src/lib/hand_sign_classification.cpp
     src/lib/get_data.cpp)
 target_include_directories(handsign_core PUBLIC src/lib)
